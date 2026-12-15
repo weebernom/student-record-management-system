@@ -2,25 +2,36 @@
 
 CS-222 (Data Structures & Algorithms) semester project — GIKI, Fall 2025.
 
-A C++ desktop GUI application (wxWidgets) for managing student academic
-records. Core data structures are implemented from scratch:
+Team: Momin, Qasim, Noor, Furqan.
 
-- **Linked list** (`StudentList`) — ordered storage of records, with an
-  in-place **merge sort** for sorting by name/CGPA/registration number.
-- **Hash table** (`HashTable`, separate chaining) — O(1) average lookup
-  by registration number, layered on top of the linked list.
-- **File handling** (`FileManager`) — persists records to `data/students.dat`
-  next to the executable.
+A C++ desktop GUI app (wxWidgets) for managing student academic records,
+built using core DSA concepts instead of STL containers.
 
 ## Project layout
 
-```
-src/
-  core/         Student model, linked list, hash table, repository
-  persistence/  File save/load
-  gui/          wxWidgets UI (MainFrame)
-  main.cpp      Application entry point
-```
+Each team member owns a folder:
+
+- `Furqan/` — Student model (`Student.h`), singly linked list (`StudentList`)
+  with merge sort by name / CGPA / registration number.
+- `Qasim/` — Hash table (`HashTable`, separate chaining) for O(1) lookup by
+  registration number, and `StudentRepository` tying the list, hash table
+  and undo stack together.
+- `Noor/` — Roles and permissions (`Role`), the pending-request queue
+  (`RequestQueue`), and file persistence (`FileManager`).
+- `Momin/` — wxWidgets GUI (`MainFrame`).
+
+## Features
+
+- Add / update / delete / search / sort student records
+- Role-based access (Admin / Faculty / Student) with password-gated role
+  switching
+- Faculty and Student additions go through an approval queue; Admin can
+  add directly
+- Undo last deletion (up to 50 deep)
+- Save / load to a plain text file next to the executable
+- Attendance eligibility and academic standing based on GIKI's actual
+  rules (80% attendance required for exam eligibility, CGPA below 2.00
+  means academic probation)
 
 ## Building on Windows (MSYS2 / MinGW-w64)
 
@@ -30,14 +41,17 @@ Install the toolchain once:
 pacman -S mingw-w64-x86_64-cmake mingw-w64-x86_64-wxwidgets3.2-msw mingw-w64-x86_64-ninja
 ```
 
-Then build:
+Then build (run from a shell where MSYS2's `mingw64/bin` comes before any
+space-containing `PATH` entries):
 
 ```bash
-cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+cmake -G Ninja -B build
 cmake --build build
 ```
 
-The resulting `StudentRecordManagementSystem.exe` is in `build/`.
+`StudentRecordManagementSystem.exe` ends up in `build/`, along with a copy
+of `assets/` (GIKI logo) that CMake copies there automatically.
+`students.txt` is created next to the executable on first save.
 
 ## Building on Linux
 
@@ -50,7 +64,7 @@ sudo apt install build-essential cmake libwxgtk3.2-dev
 Then build:
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake -B build
 cmake --build build
 ```
 
@@ -63,3 +77,5 @@ The resulting executable is `build/StudentRecordManagementSystem`.
   directory in `PATH` contains a space (e.g. `C:\Program Files\...`). Run the
   configure step from a shell where MSYS2's `mingw64/bin` is placed before
   any space-containing paths, or strip those paths for the command.
+- Hardcoded role passwords, no automated tests, single-file persistence —
+  acceptable tradeoffs for the scope of this class project.
