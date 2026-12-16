@@ -2,6 +2,19 @@
 #include <fstream>
 using namespace std;
 
+static string csvField(string& line, size_t& pos) {
+    size_t comma = line.find(',', pos);
+    string field;
+    if (comma == string::npos) {
+        field = line.substr(pos);
+        pos = line.size();
+    } else {
+        field = line.substr(pos, comma - pos);
+        pos = comma + 1;
+    }
+    return field;
+}
+
 void FileManager::save(StudentRepository& repo, string fileName) {
     ofstream outFile(fileName);
     int count;
@@ -50,4 +63,80 @@ void FileManager::load(StudentRepository& repo, string fileName) {
     }
 
     inFile.close();
+}
+
+int FileManager::importClassList(StudentRepository& repo, string fileName) {
+    ifstream inFile(fileName);
+    if (!inFile) {
+        return 0;
+    }
+
+    int added = 0;
+    string line;
+    getline(inFile, line);
+
+    while (getline(inFile, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+
+        size_t pos = 0;
+        Student s;
+        s.regNo = csvField(line, pos);
+        s.name = csvField(line, pos);
+        s.department = csvField(line, pos);
+
+        try {
+            s.semester = stoi(csvField(line, pos));
+        } catch (...) {
+            continue;
+        }
+
+        s.cgpa = 0.0;
+        s.attendance = 0;
+
+        if (repo.addStudent(s)) {
+            added++;
+        }
+    }
+
+    inFile.close();
+    return added;
+}
+
+int FileManager::importAttendance(StudentRepository& repo, string fileName) {
+    ifstream inFile(fileName);
+    if (!inFile) {
+        return 0;
+    }
+
+    int updated = 0;
+    string line;
+    getline(inFile, line);
+
+    while (getline(inFile, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+
+        size_t pos = 0;
+        string regNo = csvField(line, pos);
+        string attendanceText = csvField(line, pos);
+
+        Student* found = repo.findStudent(regNo);
+        if (found == NULL) {
+            continue;
+        }
+
+        Student s = *found;
+        try {
+            s.attendance = stoi(attendanceText);
+        } catch (...) {
+            continue;
+        }
+
+        repo.updateStudent(s);
+        updated++;
+    }
+
+    inFile.close();
+    return updated;
 }

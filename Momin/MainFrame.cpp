@@ -5,6 +5,7 @@
 #include <wx/stdpaths.h>
 #include <wx/filename.h>
 #include <wx/dcbuffer.h>
+#include <wx/filedlg.h>
 
 static wxString exeDir() {
     return wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
@@ -172,11 +173,17 @@ void MainFrame::buildUi() {
 
     PillButton* saveButton = makeButton(dashPage, "Save", addColor);
     PillButton* loadButton = makeButton(dashPage, "Load", undoColor);
+    importClassButton = makeButton(dashPage, "Import Class List", approveColor);
+    importAttendanceButton = makeButton(dashPage, "Import Attendance", updateColor);
     saveButton->Bind(wxEVT_BUTTON, &MainFrame::onSave, this);
     loadButton->Bind(wxEVT_BUTTON, &MainFrame::onLoad, this);
+    importClassButton->Bind(wxEVT_BUTTON, &MainFrame::onImportClassList, this);
+    importAttendanceButton->Bind(wxEVT_BUTTON, &MainFrame::onImportAttendance, this);
     wxBoxSizer* dataButtons = new wxBoxSizer(wxHORIZONTAL);
     dataButtons->Add(saveButton, 0, wxALL, 5);
     dataButtons->Add(loadButton, 0, wxALL, 5);
+    dataButtons->Add(importClassButton, 0, wxALL, 5);
+    dataButtons->Add(importAttendanceButton, 0, wxALL, 5);
     dashSizer->Add(dataButtons, 0, wxLEFT, 15);
 
     dashPage->SetSizer(dashSizer);
@@ -356,10 +363,14 @@ void MainFrame::updateButtonStates() {
     deleteButton->Enable(canDelete(currentRole));
     undoButton->Enable(canDelete(currentRole));
     approveButton->Enable(currentRole == ADMIN);
+    importClassButton->Enable(canAdd(currentRole));
+    importAttendanceButton->Enable(canEdit(currentRole));
     updateButton->Refresh();
     deleteButton->Refresh();
     undoButton->Refresh();
     approveButton->Refresh();
+    importClassButton->Refresh();
+    importAttendanceButton->Refresh();
 }
 
 bool MainFrame::readForm(Student& outStudent) {
@@ -551,6 +562,38 @@ void MainFrame::onSave(wxCommandEvent& evt) {
 void MainFrame::onLoad(wxCommandEvent& evt) {
     FileManager::load(repo, dataFile);
     refreshList();
+}
+
+void MainFrame::onImportClassList(wxCommandEvent& evt) {
+    if (!canAdd(currentRole)) {
+        wxMessageBox("Only Admin can import a class list", "Access Denied");
+        return;
+    }
+
+    wxFileDialog dialog(this, "Import Class List", "", "", "CSV files (*.csv)|*.csv", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    if (dialog.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    int added = FileManager::importClassList(repo, dialog.GetPath().ToStdString());
+    refreshList();
+    wxMessageBox(wxString::Format("%d students added", added), "Import Complete");
+}
+
+void MainFrame::onImportAttendance(wxCommandEvent& evt) {
+    if (!canEdit(currentRole)) {
+        wxMessageBox("Only Admin or Faculty can import attendance", "Access Denied");
+        return;
+    }
+
+    wxFileDialog dialog(this, "Import Attendance", "", "", "CSV files (*.csv)|*.csv", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    if (dialog.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    int updated = FileManager::importAttendance(repo, dialog.GetPath().ToStdString());
+    refreshList();
+    wxMessageBox(wxString::Format("%d students updated", updated), "Import Complete");
 }
 
 void MainFrame::onCheckAcademics(wxCommandEvent& evt) {

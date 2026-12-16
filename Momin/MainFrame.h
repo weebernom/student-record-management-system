@@ -36,6 +36,8 @@ private:
     PillButton* deleteButton;
     PillButton* approveButton;
     PillButton* undoButton;
+    PillButton* importClassButton;
+    PillButton* importAttendanceButton;
 
     void buildUi();
     void refreshList();
@@ -58,6 +60,8 @@ private:
     void onSortByRegNo(wxCommandEvent& evt);
     void onSave(wxCommandEvent& evt);
     void onLoad(wxCommandEvent& evt);
+    void onImportClassList(wxCommandEvent& evt);
+    void onImportAttendance(wxCommandEvent& evt);
     void onRoleChanged(wxCommandEvent& evt);
     void onCheckAcademics(wxCommandEvent& evt);
     void onListItemSelected(wxListEvent& evt);
