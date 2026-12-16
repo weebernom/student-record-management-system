@@ -1,6 +1,6 @@
 # Student Record Management System
 
-CS-222 (Data Structures & Algorithms) semester project — GIKI, Fall 2025.
+CS-222 (Data Structures & Algorithms) semester project — GIKI, Fall 2026.
 
 Team: Momin, Qasim, Noor, Furqan.
 
@@ -17,8 +17,10 @@ Each team member owns a folder:
   registration number, and `StudentRepository` tying the list, hash table
   and undo stack together.
 - `Noor/` — Roles and permissions (`Role`), the pending-request queue
-  (`RequestQueue`), and file persistence (`FileManager`).
-- `Momin/` — wxWidgets GUI (`MainFrame`).
+  (`RequestQueue`), and file persistence (`FileManager`), including CSV
+  import for class lists and attendance.
+- `Momin/` — wxWidgets GUI (`MainFrame`), app entry point (`main.cpp`), and
+  the `assets/` folder (GIKI logo).
 
 ## Features
 
@@ -29,9 +31,15 @@ Each team member owns a folder:
   add directly
 - Undo last deletion (up to 50 deep)
 - Save / load to a plain text file next to the executable
+- CSV import: a class list (`RegNo,Name,Department,Semester`) to bulk-add
+  students, or an attendance sheet (`RegNo,Attendance`) to bulk-update
+  attendance — class list import is Admin-only, attendance import is
+  available to Admin and Faculty
 - Attendance eligibility and academic standing based on GIKI's actual
   rules (80% attendance required for exam eligibility, CGPA below 2.00
-  means academic probation)
+  means academic probation), looked up by registration number on the
+  Academics tab
+- Dark, gold-accented UI with a custom rounded-button style
 
 ## Building on Windows (MSYS2 / MinGW-w64)
 
