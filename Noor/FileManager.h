@@ -1,3 +1,4 @@
+#pragma once
 #include "../Qasim/StudentRepository.h"
 
 class FileManager {

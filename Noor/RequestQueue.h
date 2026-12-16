@@ -1,3 +1,4 @@
+#pragma once
 #include "../Furqan/Student.h"
 
 const int QUEUE_SIZE = 20;

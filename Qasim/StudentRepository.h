@@ -1,3 +1,4 @@
+#pragma once
 #include "../Furqan/StudentList.h"
 #include "HashTable.h"
 

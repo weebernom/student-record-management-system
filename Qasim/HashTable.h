@@ -1,3 +1,4 @@
+#pragma once
 #include "../Furqan/StudentList.h"
 
 const int TABLE_SIZE = 1009;
