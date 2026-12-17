@@ -30,12 +30,17 @@ static wxFont displayFont(int size) {
     return wxFont(size, wxFONTFAMILY_ROMAN, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Bodoni MT");
 }
 
+static wxFont uiFont(int size, bool bold) {
+    wxFontWeight weight = bold ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL;
+    return wxFont(size, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, weight, false, "Segoe UI");
+}
+
 class PillButton : public wxPanel {
 public:
     PillButton(wxWindow* parent, wxString labelText, wxColour bg)
         : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE), label(labelText), bgColor(bg), hovering(false) {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+        SetFont(uiFont(10, true));
         wxClientDC dc(this);
         dc.SetFont(GetFont());
         wxSize textSize = dc.GetTextExtent(label);
@@ -94,7 +99,7 @@ public:
         : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(-1, 46), wxBORDER_NONE),
           label(labelText), active(false), hovering(false) {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+        SetFont(uiFont(10, true));
         Bind(wxEVT_PAINT, &NavItem::onPaint, this);
         Bind(wxEVT_LEFT_UP, &NavItem::onClick, this);
         Bind(wxEVT_ENTER_WINDOW, &NavItem::onEnter, this);
@@ -150,10 +155,26 @@ static wxPanel* makeCard(wxWindow* parent) {
     return inner;
 }
 
+static wxStaticText* makeStatCard(wxWindow* parent, wxBoxSizer* row, wxString caption, int rightGap) {
+    wxPanel* card = makeCard(parent);
+    wxStaticText* number = new wxStaticText(card, wxID_ANY, "0");
+    number->SetForegroundColour(fieldText);
+    number->SetFont(displayFont(28));
+    wxStaticText* captionText = new wxStaticText(card, wxID_ANY, caption);
+    captionText->SetForegroundColour(gold);
+
+    wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(number, 0, wxLEFT | wxTOP | wxRIGHT, 18);
+    sizer->Add(captionText, 0, wxLEFT | wxBOTTOM | wxRIGHT, 18);
+    card->SetSizer(sizer);
+    row->Add(card->GetParent(), 0, wxRIGHT, rightGap);
+    return number;
+}
+
 static wxStaticText* cardTitle(wxPanel* card, wxString text) {
     wxStaticText* title = new wxStaticText(card, wxID_ANY, text);
     title->SetForegroundColour(gold);
-    title->SetFont(wxFont(11, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+    title->SetFont(uiFont(11, true));
     return title;
 }
 
@@ -165,7 +186,7 @@ public:
         : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(-1, 32), wxBORDER_NONE),
           label(labelText), idx(index), popup(owningPopup), hovering(false) {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL, false, "Segoe UI"));
+        SetFont(uiFont(10, false));
         Bind(wxEVT_PAINT, &RoleOptionRow::onPaint, this);
         Bind(wxEVT_LEFT_UP, &RoleOptionRow::onClick, this);
         Bind(wxEVT_ENTER_WINDOW, &RoleOptionRow::onEnter, this);
@@ -209,7 +230,7 @@ public:
         options[1] = "Faculty";
         options[2] = "Student";
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+        SetFont(uiFont(10, true));
         Bind(wxEVT_PAINT, &RoleDropdown::onPaint, this);
         Bind(wxEVT_LEFT_DOWN, &RoleDropdown::onClick, this);
         Bind(wxEVT_ENTER_WINDOW, &RoleDropdown::onEnter, this);
@@ -323,7 +344,7 @@ MainFrame::MainFrame() : wxFrame(NULL, wxID_ANY, "Student Record Management Syst
     dataFile = (exeDir() + "/students.txt").ToStdString();
     currentRole = ADMIN;
 
-    SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL, false, "Segoe UI"));
+    SetFont(uiFont(10, false));
 
     buildUi();
 
@@ -355,7 +376,7 @@ void MainFrame::buildUi() {
     }
     wxStaticText* brand = new wxStaticText(logoCard, wxID_ANY, "Kuwaiti SRMS");
     brand->SetForegroundColour(gold);
-    brand->SetFont(wxFont(13, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+    brand->SetFont(uiFont(13, true));
     logoCardSizer->Add(brand, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, 8);
     wxStaticText* instituteText = new wxStaticText(logoCard, wxID_ANY, "GIKI");
     instituteText->SetForegroundColour(navMutedText);
@@ -399,7 +420,7 @@ void MainFrame::buildUi() {
 
     pendingLabel = new wxStaticText(content, wxID_ANY, "Pending: 0");
     pendingLabel->SetForegroundColour(gold);
-    pendingLabel->SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+    pendingLabel->SetFont(uiFont(10, true));
     topBarSizer->Add(pendingLabel, 0, wxALIGN_CENTER_VERTICAL);
 
     contentSizer->Add(topBarSizer, 0, wxEXPAND | wxALL, 18);
@@ -412,31 +433,8 @@ void MainFrame::buildUi() {
     wxBoxSizer* dashSizer = new wxBoxSizer(wxVERTICAL);
 
     wxBoxSizer* statRow = new wxBoxSizer(wxHORIZONTAL);
-
-    wxPanel* totalCard = makeCard(dashPage);
-    wxBoxSizer* totalCardSizer = new wxBoxSizer(wxVERTICAL);
-    totalLabel = new wxStaticText(totalCard, wxID_ANY, "0");
-    totalLabel->SetForegroundColour(fieldText);
-    totalLabel->SetFont(displayFont(28));
-    wxStaticText* totalCaption = new wxStaticText(totalCard, wxID_ANY, "Total Students");
-    totalCaption->SetForegroundColour(gold);
-    totalCardSizer->Add(totalLabel, 0, wxLEFT | wxTOP | wxRIGHT, 18);
-    totalCardSizer->Add(totalCaption, 0, wxLEFT | wxBOTTOM | wxRIGHT, 18);
-    totalCard->SetSizer(totalCardSizer);
-    statRow->Add(totalCard->GetParent(), 0, wxRIGHT, 16);
-
-    wxPanel* pendingCard = makeCard(dashPage);
-    wxBoxSizer* pendingCardSizer = new wxBoxSizer(wxVERTICAL);
-    pendingCountLabel = new wxStaticText(pendingCard, wxID_ANY, "0");
-    pendingCountLabel->SetForegroundColour(fieldText);
-    pendingCountLabel->SetFont(displayFont(28));
-    wxStaticText* pendingCaption = new wxStaticText(pendingCard, wxID_ANY, "Pending Requests");
-    pendingCaption->SetForegroundColour(gold);
-    pendingCardSizer->Add(pendingCountLabel, 0, wxLEFT | wxTOP | wxRIGHT, 18);
-    pendingCardSizer->Add(pendingCaption, 0, wxLEFT | wxBOTTOM | wxRIGHT, 18);
-    pendingCard->SetSizer(pendingCardSizer);
-    statRow->Add(pendingCard->GetParent(), 0);
-
+    totalLabel = makeStatCard(dashPage, statRow, "Total Students", 16);
+    pendingCountLabel = makeStatCard(dashPage, statRow, "Pending Requests", 0);
     dashSizer->Add(statRow, 0, wxALL, 20);
 
     wxPanel* dataCard = makeCard(dashPage);
