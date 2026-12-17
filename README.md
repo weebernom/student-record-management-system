@@ -32,9 +32,11 @@ Each team member owns a folder:
 - Undo last deletion (up to 50 deep)
 - Save / load to a plain text file next to the executable
 - CSV import: a class list (`RegNo,Name,Department,Semester`) to bulk-add
-  students, or an attendance sheet (`RegNo,Attendance`) to bulk-update
-  attendance — class list import is Admin-only, attendance import is
-  available to Admin and Faculty
+  students, or an exported attendance sheet (`RegNo,Name,<P/A per class
+  day>...`, 3 header rows) to bulk-update attendance — the percentage is
+  computed from the P/A marks, no precomputed column needed. Class list
+  import is Admin-only, attendance import is available to Admin and
+  Faculty
 - Attendance eligibility and academic standing based on GIKI's actual
   rules (80% attendance required for exam eligibility, CGPA below 2.00
   means academic probation), looked up by registration number on the

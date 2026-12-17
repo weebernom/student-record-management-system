@@ -112,6 +112,8 @@ int FileManager::importAttendance(StudentRepository& repo, string fileName) {
     int updated = 0;
     string line;
     getline(inFile, line);
+    getline(inFile, line);
+    getline(inFile, line);
 
     while (getline(inFile, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -119,7 +121,23 @@ int FileManager::importAttendance(StudentRepository& repo, string fileName) {
 
         int pos = 0;
         string regNo = csvField(line, pos);
-        string attendanceText = csvField(line, pos);
+        csvField(line, pos);
+
+        if (regNo.empty()) continue;
+
+        int present = 0;
+        int total = 0;
+        while (pos < (int)line.size()) {
+            string mark = csvField(line, pos);
+            if (mark == "P" || mark == "p") {
+                present++;
+                total++;
+            } else if (mark == "A" || mark == "a") {
+                total++;
+            }
+        }
+
+        if (total == 0) continue;
 
         Student* found = repo.findStudent(regNo);
         if (found == NULL) {
@@ -127,12 +145,7 @@ int FileManager::importAttendance(StudentRepository& repo, string fileName) {
         }
 
         Student s = *found;
-        try {
-            s.attendance = stoi(attendanceText);
-        } catch (...) {
-            continue;
-        }
-
+        s.attendance = (present * 100) / total;
         repo.updateStudent(s);
         updated++;
     }
