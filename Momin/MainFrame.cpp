@@ -1,28 +1,30 @@
 #include "MainFrame.h"
-#include <wx/statline.h>
 #include <wx/image.h>
-#include <wx/notebook.h>
 #include <wx/stdpaths.h>
 #include <wx/filename.h>
 #include <wx/dcbuffer.h>
 #include <wx/filedlg.h>
+#include <wx/popupwin.h>
 
 static wxString exeDir() {
     return wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
 }
 
-static wxColour pageBg(14, 14, 16);
-static wxColour headerBg(10, 10, 11);
+static wxColour appBg(10, 10, 12);
+static wxColour sidebarBg(6, 6, 8);
+static wxColour pageBg(10, 10, 12);
+static wxColour cardBg(23, 23, 26);
+static wxColour cardBorder(36, 36, 40);
 static wxColour gold(201, 162, 77);
-static wxColour fieldBg(30, 30, 33);
+static wxColour fieldBg(32, 32, 36);
 static wxColour fieldText(238, 236, 230);
 static wxColour addColor(176, 139, 69);
-static wxColour approveColor(87, 138, 113);
-static wxColour updateColor(94, 126, 158);
 static wxColour deleteColor(168, 75, 75);
-static wxColour undoColor(96, 94, 112);
-static wxColour neutralColor(40, 40, 44);
-static wxColour stripeColor(42, 42, 46);
+static wxColour neutralColor(44, 44, 49);
+static wxColour stripeColor(29, 29, 33);
+static wxColour navActiveBg(52, 44, 27);
+static wxColour navHoverBg(16, 16, 19);
+static wxColour navMutedText(150, 148, 146);
 
 static wxFont displayFont(int size) {
     return wxFont(size, wxFONTFAMILY_ROMAN, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Bodoni MT");
@@ -63,7 +65,7 @@ private:
         }
         dc.SetBrush(wxBrush(fill));
         dc.SetPen(*wxTRANSPARENT_PEN);
-        dc.DrawRoundedRectangle(0, 0, size.GetWidth(), size.GetHeight(), size.GetHeight() / 2);
+        dc.DrawRoundedRectangle(0, 0, size.GetWidth(), size.GetHeight(), 6);
 
         dc.SetTextForeground(fieldText);
         dc.SetFont(GetFont());
@@ -86,14 +88,227 @@ static PillButton* makeButton(wxWindow* parent, wxString label, wxColour color) 
     return new PillButton(parent, label, color);
 }
 
+class NavItem : public wxPanel {
+public:
+    NavItem(wxWindow* parent, wxString labelText)
+        : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(-1, 46), wxBORDER_NONE),
+          label(labelText), active(false), hovering(false) {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+        Bind(wxEVT_PAINT, &NavItem::onPaint, this);
+        Bind(wxEVT_LEFT_UP, &NavItem::onClick, this);
+        Bind(wxEVT_ENTER_WINDOW, &NavItem::onEnter, this);
+        Bind(wxEVT_LEAVE_WINDOW, &NavItem::onLeave, this);
+    }
+
+    void setActive(bool a) {
+        active = a;
+        Refresh();
+    }
+
+private:
+    wxString label;
+    bool active;
+    bool hovering;
+
+    void onPaint(wxPaintEvent& evt) {
+        wxAutoBufferedPaintDC dc(this);
+        wxSize size = GetClientSize();
+        dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+        dc.Clear();
+
+        if (active || hovering) {
+            dc.SetBrush(wxBrush(active ? navActiveBg : navHoverBg));
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.DrawRoundedRectangle(10, 4, size.GetWidth() - 20, size.GetHeight() - 8, 8);
+        }
+
+        dc.SetTextForeground(active ? gold : navMutedText);
+        dc.SetFont(GetFont());
+        wxSize textSize = dc.GetTextExtent(label);
+        dc.DrawText(label, 28, (size.GetHeight() - textSize.GetHeight()) / 2);
+    }
+
+    void onClick(wxMouseEvent& evt) {
+        wxCommandEvent clickEvent(wxEVT_BUTTON, GetId());
+        clickEvent.SetEventObject(this);
+        ProcessWindowEvent(clickEvent);
+    }
+
+    void onEnter(wxMouseEvent& evt) { hovering = true; Refresh(); }
+    void onLeave(wxMouseEvent& evt) { hovering = false; Refresh(); }
+};
+
+static wxPanel* makeCard(wxWindow* parent) {
+    wxPanel* frame = new wxPanel(parent);
+    frame->SetBackgroundColour(cardBorder);
+    wxPanel* inner = new wxPanel(frame);
+    inner->SetBackgroundColour(cardBg);
+    wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(inner, 1, wxEXPAND | wxALL, 1);
+    frame->SetSizer(sizer);
+    return inner;
+}
+
+static wxStaticText* cardTitle(wxPanel* card, wxString text) {
+    wxStaticText* title = new wxStaticText(card, wxID_ANY, text);
+    title->SetForegroundColour(gold);
+    title->SetFont(wxFont(11, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+    return title;
+}
+
+class RoleDropdownPopup;
+
+class RoleOptionRow : public wxPanel {
+public:
+    RoleOptionRow(wxWindow* parent, wxString labelText, int index, RoleDropdownPopup* owningPopup)
+        : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(-1, 32), wxBORDER_NONE),
+          label(labelText), idx(index), popup(owningPopup), hovering(false) {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL, false, "Segoe UI"));
+        Bind(wxEVT_PAINT, &RoleOptionRow::onPaint, this);
+        Bind(wxEVT_LEFT_UP, &RoleOptionRow::onClick, this);
+        Bind(wxEVT_ENTER_WINDOW, &RoleOptionRow::onEnter, this);
+        Bind(wxEVT_LEAVE_WINDOW, &RoleOptionRow::onLeave, this);
+    }
+
+private:
+    wxString label;
+    int idx;
+    RoleDropdownPopup* popup;
+    bool hovering;
+
+    void onPaint(wxPaintEvent& evt) {
+        wxAutoBufferedPaintDC dc(this);
+        wxSize size = GetClientSize();
+        dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+        dc.Clear();
+
+        if (hovering) {
+            dc.SetBrush(wxBrush(navActiveBg));
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.DrawRectangle(0, 0, size.GetWidth(), size.GetHeight());
+        }
+
+        dc.SetTextForeground(hovering ? gold : fieldText);
+        dc.SetFont(GetFont());
+        wxSize textSize = dc.GetTextExtent(label);
+        dc.DrawText(label, 14, (size.GetHeight() - textSize.GetHeight()) / 2);
+    }
+
+    void onClick(wxMouseEvent& evt);
+    void onEnter(wxMouseEvent& evt) { hovering = true; Refresh(); }
+    void onLeave(wxMouseEvent& evt) { hovering = false; Refresh(); }
+};
+
+class RoleDropdown : public wxPanel {
+public:
+    RoleDropdown(wxWindow* parent)
+        : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(140, 34), wxBORDER_NONE), selection(0), hovering(false) {
+        options[0] = "Admin";
+        options[1] = "Faculty";
+        options[2] = "Student";
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+        Bind(wxEVT_PAINT, &RoleDropdown::onPaint, this);
+        Bind(wxEVT_LEFT_DOWN, &RoleDropdown::onClick, this);
+        Bind(wxEVT_ENTER_WINDOW, &RoleDropdown::onEnter, this);
+        Bind(wxEVT_LEAVE_WINDOW, &RoleDropdown::onLeave, this);
+    }
+
+    int GetSelection() const { return selection; }
+    void SetSelection(int index) { selection = index; Refresh(); }
+    wxString GetOption(int index) const { return options[index]; }
+
+private:
+    friend class RoleDropdownPopup;
+
+    wxString options[3];
+    int selection;
+    bool hovering;
+
+    void onPaint(wxPaintEvent& evt) {
+        wxAutoBufferedPaintDC dc(this);
+        wxSize size = GetClientSize();
+        dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+        dc.Clear();
+
+        dc.SetBrush(wxBrush(hovering ? fieldBg.ChangeLightness(115) : fieldBg));
+        dc.SetPen(wxPen(gold, 1));
+        dc.DrawRoundedRectangle(0, 0, size.GetWidth() - 1, size.GetHeight() - 1, 6);
+
+        dc.SetFont(GetFont());
+        dc.SetTextForeground(fieldText);
+        wxSize textSize = dc.GetTextExtent(options[selection]);
+        dc.DrawText(options[selection], 14, (size.GetHeight() - textSize.GetHeight()) / 2);
+
+        dc.SetTextForeground(gold);
+        wxSize arrowSize = dc.GetTextExtent("v");
+        dc.DrawText("v", size.GetWidth() - 22, (size.GetHeight() - arrowSize.GetHeight()) / 2);
+    }
+
+    void choose(int index) {
+        selection = index;
+        Refresh();
+        wxCommandEvent clickEvent(wxEVT_CHOICE, GetId());
+        clickEvent.SetEventObject(this);
+        ProcessWindowEvent(clickEvent);
+    }
+
+    void onClick(wxMouseEvent& evt);
+    void onEnter(wxMouseEvent& evt) { hovering = true; Refresh(); }
+    void onLeave(wxMouseEvent& evt) { hovering = false; Refresh(); }
+
+    void showPopup();
+};
+
+class RoleDropdownPopup : public wxPopupTransientWindow {
+public:
+    RoleDropdownPopup(RoleDropdown* owningDropdown)
+        : wxPopupTransientWindow(owningDropdown, wxBORDER_NONE), owner(owningDropdown) {
+        wxPanel* inner = makeCard(this);
+        wxBoxSizer* innerSizer = new wxBoxSizer(wxVERTICAL);
+        for (int i = 0; i < 3; i++) {
+            innerSizer->Add(new RoleOptionRow(inner, owner->GetOption(i), i, this), 0, wxEXPAND);
+        }
+        inner->SetSizer(innerSizer);
+
+        wxBoxSizer* outerSizer = new wxBoxSizer(wxVERTICAL);
+        outerSizer->Add(inner->GetParent(), 1, wxEXPAND);
+        SetSizer(outerSizer);
+        Fit();
+    }
+
+    void choose(int index) {
+        owner->choose(index);
+        Dismiss();
+    }
+
+private:
+    RoleDropdown* owner;
+};
+
+void RoleOptionRow::onClick(wxMouseEvent& evt) {
+    popup->choose(idx);
+}
+
+void RoleDropdown::onClick(wxMouseEvent& evt) {
+    CallAfter(&RoleDropdown::showPopup);
+}
+
+void RoleDropdown::showPopup() {
+    RoleDropdownPopup* popup = new RoleDropdownPopup(this);
+    popup->SetSize(GetSize().GetWidth(), popup->GetSize().GetHeight());
+    popup->Layout();
+
+    wxPoint below = ClientToScreen(wxPoint(0, GetSize().GetHeight() + 4));
+    popup->Position(below, wxSize(0, 0));
+    popup->Popup();
+}
+
 static void styleField(wxTextCtrl* field) {
     field->SetBackgroundColour(fieldBg);
     field->SetForegroundColour(fieldText);
-}
-
-static void styleBox(wxStaticBoxSizer* box) {
-    box->GetStaticBox()->SetForegroundColour(gold);
-    box->GetStaticBox()->SetFont(wxFont(11, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
 }
 
 static void addFormRow(wxPanel* panel, wxFlexGridSizer* sizer, wxString label, wxTextCtrl* field) {
@@ -104,7 +319,7 @@ static void addFormRow(wxPanel* panel, wxFlexGridSizer* sizer, wxString label, w
     sizer->Add(field);
 }
 
-MainFrame::MainFrame() : wxFrame(NULL, wxID_ANY, "Student Record Management System", wxDefaultPosition, wxSize(1020, 680)) {
+MainFrame::MainFrame() : wxFrame(NULL, wxID_ANY, "Student Record Management System", wxDefaultPosition, wxSize(1100, 720)) {
     dataFile = (exeDir() + "/students.txt").ToStdString();
     currentRole = ADMIN;
 
@@ -122,59 +337,116 @@ MainFrame::MainFrame() : wxFrame(NULL, wxID_ANY, "Student Record Management Syst
 
 void MainFrame::buildUi() {
     wxPanel* panel = new wxPanel(this);
-    panel->SetBackgroundColour(pageBg);
-    wxBoxSizer* mainSizer = new wxBoxSizer(wxVERTICAL);
+    panel->SetBackgroundColour(appBg);
+    wxBoxSizer* rootSizer = new wxBoxSizer(wxHORIZONTAL);
 
-    wxPanel* header = new wxPanel(panel);
-    header->SetBackgroundColour(headerBg);
-    wxBoxSizer* headerSizer = new wxBoxSizer(wxHORIZONTAL);
+    wxPanel* sidebar = new wxPanel(panel);
+    sidebar->SetBackgroundColour(sidebarBg);
+    sidebar->SetMinSize(wxSize(210, -1));
+    wxBoxSizer* sidebarSizer = new wxBoxSizer(wxVERTICAL);
 
+    wxPanel* logoCard = makeCard(sidebar);
+    wxBoxSizer* logoCardSizer = new wxBoxSizer(wxVERTICAL);
     wxImage logoImage(exeDir() + "/assets/giki_logo.png", wxBITMAP_TYPE_PNG);
     if (logoImage.IsOk()) {
-        logoImage.Rescale(56, 56, wxIMAGE_QUALITY_HIGH);
-        wxStaticBitmap* logo = new wxStaticBitmap(header, wxID_ANY, wxBitmap(logoImage));
-        headerSizer->Add(logo, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP | wxBOTTOM, 10);
+        logoImage.Rescale(48, 48, wxIMAGE_QUALITY_HIGH);
+        wxStaticBitmap* logo = new wxStaticBitmap(logoCard, wxID_ANY, wxBitmap(logoImage));
+        logoCardSizer->Add(logo, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, 14);
     }
+    wxStaticText* brand = new wxStaticText(logoCard, wxID_ANY, "Kuwaiti SRMS");
+    brand->SetForegroundColour(gold);
+    brand->SetFont(wxFont(13, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
+    logoCardSizer->Add(brand, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, 8);
+    wxStaticText* instituteText = new wxStaticText(logoCard, wxID_ANY, "GIKI");
+    instituteText->SetForegroundColour(navMutedText);
+    logoCardSizer->Add(instituteText, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP | wxBOTTOM, 4);
+    logoCard->SetSizer(logoCardSizer);
+    sidebarSizer->Add(logoCard->GetParent(), 0, wxEXPAND | wxALL, 14);
 
-    wxStaticText* title = new wxStaticText(header, wxID_ANY, "Student Record Management System");
-    title->SetForegroundColour(fieldText);
-    title->SetFont(displayFont(19));
-    headerSizer->Add(title, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, 12);
+    sidebarSizer->AddSpacer(10);
 
-    wxStaticText* roleLabel = new wxStaticText(header, wxID_ANY, "Logged in as");
+    wxString navLabels[4] = {"Dashboard", "Students", "Requests", "Academics"};
+    for (int i = 0; i < 4; i++) {
+        navItems[i] = new NavItem(sidebar, navLabels[i]);
+        navItems[i]->Bind(wxEVT_BUTTON, &MainFrame::onNavClicked, this);
+        sidebarSizer->Add(navItems[i], 0, wxEXPAND);
+    }
+    navItems[0]->setActive(true);
+
+    sidebarSizer->AddStretchSpacer(1);
+
+    sidebar->SetSizer(sidebarSizer);
+    rootSizer->Add(sidebar, 0, wxEXPAND);
+
+    wxPanel* content = new wxPanel(panel);
+    content->SetBackgroundColour(appBg);
+    wxBoxSizer* contentSizer = new wxBoxSizer(wxVERTICAL);
+
+    wxBoxSizer* topBarSizer = new wxBoxSizer(wxHORIZONTAL);
+    pageTitleLabel = new wxStaticText(content, wxID_ANY, "Dashboard");
+    pageTitleLabel->SetForegroundColour(fieldText);
+    pageTitleLabel->SetFont(displayFont(22));
+    topBarSizer->Add(pageTitleLabel, 0, wxALIGN_CENTER_VERTICAL);
+    topBarSizer->AddStretchSpacer(1);
+
+    wxStaticText* roleLabel = new wxStaticText(content, wxID_ANY, "Logged in as");
     roleLabel->SetForegroundColour(gold);
-    headerSizer->Add(roleLabel, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 10);
+    topBarSizer->Add(roleLabel, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
 
-    wxString roles[3] = {"Admin", "Faculty", "Student"};
-    roleChoice = new wxChoice(header, wxID_ANY, wxDefaultPosition, wxDefaultSize, 3, roles);
-    roleChoice->SetSelection(0);
+    roleChoice = new RoleDropdown(content);
     roleChoice->Bind(wxEVT_CHOICE, &MainFrame::onRoleChanged, this);
-    headerSizer->Add(roleChoice, 0, wxALIGN_CENTER_VERTICAL | wxALL, 10);
+    topBarSizer->Add(roleChoice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 15);
 
-    pendingLabel = new wxStaticText(header, wxID_ANY, "Pending: 0");
+    pendingLabel = new wxStaticText(content, wxID_ANY, "Pending: 0");
     pendingLabel->SetForegroundColour(gold);
     pendingLabel->SetFont(wxFont(10, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, "Segoe UI"));
-    headerSizer->Add(pendingLabel, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 15);
+    topBarSizer->Add(pendingLabel, 0, wxALIGN_CENTER_VERTICAL);
 
-    header->SetSizer(headerSizer);
-    mainSizer->Add(header, 0, wxEXPAND);
+    contentSizer->Add(topBarSizer, 0, wxEXPAND | wxALL, 18);
 
-    wxNotebook* notebook = new wxNotebook(panel, wxID_ANY);
-    notebook->SetBackgroundColour(pageBg);
+    book = new wxSimplebook(content, wxID_ANY);
+    book->SetBackgroundColour(appBg);
 
-    wxPanel* dashPage = new wxPanel(notebook);
+    wxPanel* dashPage = new wxPanel(book);
     dashPage->SetBackgroundColour(pageBg);
     wxBoxSizer* dashSizer = new wxBoxSizer(wxVERTICAL);
 
-    totalLabel = new wxStaticText(dashPage, wxID_ANY, "Total Students: 0");
-    totalLabel->SetForegroundColour(fieldText);
-    totalLabel->SetFont(displayFont(22));
-    dashSizer->Add(totalLabel, 0, wxALL, 20);
+    wxBoxSizer* statRow = new wxBoxSizer(wxHORIZONTAL);
 
-    PillButton* saveButton = makeButton(dashPage, "Save", addColor);
-    PillButton* loadButton = makeButton(dashPage, "Load", undoColor);
-    importClassButton = makeButton(dashPage, "Import Class List", approveColor);
-    importAttendanceButton = makeButton(dashPage, "Import Attendance", updateColor);
+    wxPanel* totalCard = makeCard(dashPage);
+    wxBoxSizer* totalCardSizer = new wxBoxSizer(wxVERTICAL);
+    totalLabel = new wxStaticText(totalCard, wxID_ANY, "0");
+    totalLabel->SetForegroundColour(fieldText);
+    totalLabel->SetFont(displayFont(28));
+    wxStaticText* totalCaption = new wxStaticText(totalCard, wxID_ANY, "Total Students");
+    totalCaption->SetForegroundColour(gold);
+    totalCardSizer->Add(totalLabel, 0, wxLEFT | wxTOP | wxRIGHT, 18);
+    totalCardSizer->Add(totalCaption, 0, wxLEFT | wxBOTTOM | wxRIGHT, 18);
+    totalCard->SetSizer(totalCardSizer);
+    statRow->Add(totalCard->GetParent(), 0, wxRIGHT, 16);
+
+    wxPanel* pendingCard = makeCard(dashPage);
+    wxBoxSizer* pendingCardSizer = new wxBoxSizer(wxVERTICAL);
+    pendingCountLabel = new wxStaticText(pendingCard, wxID_ANY, "0");
+    pendingCountLabel->SetForegroundColour(fieldText);
+    pendingCountLabel->SetFont(displayFont(28));
+    wxStaticText* pendingCaption = new wxStaticText(pendingCard, wxID_ANY, "Pending Requests");
+    pendingCaption->SetForegroundColour(gold);
+    pendingCardSizer->Add(pendingCountLabel, 0, wxLEFT | wxTOP | wxRIGHT, 18);
+    pendingCardSizer->Add(pendingCaption, 0, wxLEFT | wxBOTTOM | wxRIGHT, 18);
+    pendingCard->SetSizer(pendingCardSizer);
+    statRow->Add(pendingCard->GetParent(), 0);
+
+    dashSizer->Add(statRow, 0, wxALL, 20);
+
+    wxPanel* dataCard = makeCard(dashPage);
+    wxBoxSizer* dataCardSizer = new wxBoxSizer(wxVERTICAL);
+    dataCardSizer->Add(cardTitle(dataCard, "Data"), 0, wxALL, 14);
+
+    PillButton* saveButton = makeButton(dataCard, "Save", addColor);
+    PillButton* loadButton = makeButton(dataCard, "Load", neutralColor);
+    importClassButton = makeButton(dataCard, "Import Class List", neutralColor);
+    importAttendanceButton = makeButton(dataCard, "Import Attendance", neutralColor);
     saveButton->Bind(wxEVT_BUTTON, &MainFrame::onSave, this);
     loadButton->Bind(wxEVT_BUTTON, &MainFrame::onLoad, this);
     importClassButton->Bind(wxEVT_BUTTON, &MainFrame::onImportClassList, this);
@@ -184,44 +456,49 @@ void MainFrame::buildUi() {
     dataButtons->Add(loadButton, 0, wxALL, 5);
     dataButtons->Add(importClassButton, 0, wxALL, 5);
     dataButtons->Add(importAttendanceButton, 0, wxALL, 5);
-    dashSizer->Add(dataButtons, 0, wxLEFT, 15);
+    dataCardSizer->Add(dataButtons, 0, wxLEFT | wxBOTTOM | wxRIGHT, 10);
+    dataCard->SetSizer(dataCardSizer);
+    dashSizer->Add(dataCard->GetParent(), 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 20);
 
     dashPage->SetSizer(dashSizer);
-    notebook->AddPage(dashPage, "Dashboard");
+    book->AddPage(dashPage, "", true);
 
-    wxPanel* studentsPage = new wxPanel(notebook);
+    wxPanel* studentsPage = new wxPanel(book);
     studentsPage->SetBackgroundColour(pageBg);
     wxBoxSizer* studentsSizer = new wxBoxSizer(wxVERTICAL);
 
-    wxStaticBoxSizer* detailsBox = new wxStaticBoxSizer(wxVERTICAL, studentsPage, "Student Details");
-    styleBox(detailsBox);
+    wxPanel* detailsCard = makeCard(studentsPage);
+    wxBoxSizer* detailsCardSizer = new wxBoxSizer(wxVERTICAL);
+    detailsCardSizer->Add(cardTitle(detailsCard, "Student Details"), 0, wxALL, 14);
     wxFlexGridSizer* formSizer = new wxFlexGridSizer(2, 6, 10, 10);
 
-    regNoField = new wxTextCtrl(studentsPage, wxID_ANY, "", wxDefaultPosition, wxSize(110, -1));
-    nameField = new wxTextCtrl(studentsPage, wxID_ANY, "", wxDefaultPosition, wxSize(150, -1));
-    deptField = new wxTextCtrl(studentsPage, wxID_ANY, "", wxDefaultPosition, wxSize(110, -1));
-    semesterField = new wxTextCtrl(studentsPage, wxID_ANY, "", wxDefaultPosition, wxSize(70, -1));
-    cgpaField = new wxTextCtrl(studentsPage, wxID_ANY, "", wxDefaultPosition, wxSize(70, -1));
-    attendanceField = new wxTextCtrl(studentsPage, wxID_ANY, "", wxDefaultPosition, wxSize(70, -1));
+    regNoField = new wxTextCtrl(detailsCard, wxID_ANY, "", wxDefaultPosition, wxSize(110, -1));
+    nameField = new wxTextCtrl(detailsCard, wxID_ANY, "", wxDefaultPosition, wxSize(150, -1));
+    deptField = new wxTextCtrl(detailsCard, wxID_ANY, "", wxDefaultPosition, wxSize(110, -1));
+    semesterField = new wxTextCtrl(detailsCard, wxID_ANY, "", wxDefaultPosition, wxSize(70, -1));
+    cgpaField = new wxTextCtrl(detailsCard, wxID_ANY, "", wxDefaultPosition, wxSize(70, -1));
+    attendanceField = new wxTextCtrl(detailsCard, wxID_ANY, "", wxDefaultPosition, wxSize(70, -1));
 
-    addFormRow(studentsPage, formSizer, "Reg No", regNoField);
-    addFormRow(studentsPage, formSizer, "Name", nameField);
-    addFormRow(studentsPage, formSizer, "Department", deptField);
-    addFormRow(studentsPage, formSizer, "Semester", semesterField);
-    addFormRow(studentsPage, formSizer, "CGPA", cgpaField);
-    addFormRow(studentsPage, formSizer, "Attendance %", attendanceField);
+    addFormRow(detailsCard, formSizer, "Reg No", regNoField);
+    addFormRow(detailsCard, formSizer, "Name", nameField);
+    addFormRow(detailsCard, formSizer, "Department", deptField);
+    addFormRow(detailsCard, formSizer, "Semester", semesterField);
+    addFormRow(detailsCard, formSizer, "CGPA", cgpaField);
+    addFormRow(detailsCard, formSizer, "Attendance %", attendanceField);
 
-    detailsBox->Add(formSizer, 0, wxALL, 10);
-    studentsSizer->Add(detailsBox, 0, wxEXPAND | wxALL, 12);
+    detailsCardSizer->Add(formSizer, 0, wxLEFT | wxBOTTOM | wxRIGHT, 14);
+    detailsCard->SetSizer(detailsCardSizer);
+    studentsSizer->Add(detailsCard->GetParent(), 0, wxEXPAND | wxALL, 12);
 
-    wxStaticBoxSizer* actionsBox = new wxStaticBoxSizer(wxVERTICAL, studentsPage, "Actions");
-    styleBox(actionsBox);
+    wxPanel* actionsCard = makeCard(studentsPage);
+    wxBoxSizer* actionsCardSizer = new wxBoxSizer(wxVERTICAL);
+    actionsCardSizer->Add(cardTitle(actionsCard, "Actions"), 0, wxALL, 14);
 
     wxBoxSizer* buttonSizer1 = new wxBoxSizer(wxHORIZONTAL);
-    PillButton* addButton = makeButton(studentsPage, "Add Request", addColor);
-    updateButton = makeButton(studentsPage, "Update", updateColor);
-    deleteButton = makeButton(studentsPage, "Delete", deleteColor);
-    undoButton = makeButton(studentsPage, "Undo Delete", undoColor);
+    PillButton* addButton = makeButton(actionsCard, "Add Request", addColor);
+    updateButton = makeButton(actionsCard, "Update", neutralColor);
+    deleteButton = makeButton(actionsCard, "Delete", deleteColor);
+    undoButton = makeButton(actionsCard, "Undo Delete", neutralColor);
 
     addButton->Bind(wxEVT_BUTTON, &MainFrame::onAdd, this);
     updateButton->Bind(wxEVT_BUTTON, &MainFrame::onUpdate, this);
@@ -232,14 +509,14 @@ void MainFrame::buildUi() {
     buttonSizer1->Add(updateButton, 0, wxALL, 5);
     buttonSizer1->Add(deleteButton, 0, wxALL, 5);
     buttonSizer1->Add(undoButton, 0, wxALL, 5);
-    actionsBox->Add(buttonSizer1, 0);
+    actionsCardSizer->Add(buttonSizer1, 0, wxLEFT, 9);
 
     wxBoxSizer* buttonSizer2 = new wxBoxSizer(wxHORIZONTAL);
-    PillButton* searchButton = makeButton(studentsPage, "Search", neutralColor);
-    PillButton* clearButton = makeButton(studentsPage, "Clear", neutralColor);
-    PillButton* sortNameButton = makeButton(studentsPage, "Sort by Name", neutralColor);
-    PillButton* sortCgpaButton = makeButton(studentsPage, "Sort by CGPA", neutralColor);
-    PillButton* sortRegNoButton = makeButton(studentsPage, "Sort by RegNo", neutralColor);
+    PillButton* searchButton = makeButton(actionsCard, "Search", neutralColor);
+    PillButton* clearButton = makeButton(actionsCard, "Clear", neutralColor);
+    PillButton* sortNameButton = makeButton(actionsCard, "Sort by Name", neutralColor);
+    PillButton* sortCgpaButton = makeButton(actionsCard, "Sort by CGPA", neutralColor);
+    PillButton* sortRegNoButton = makeButton(actionsCard, "Sort by RegNo", neutralColor);
 
     searchButton->Bind(wxEVT_BUTTON, &MainFrame::onSearch, this);
     clearButton->Bind(wxEVT_BUTTON, &MainFrame::onClear, this);
@@ -249,17 +526,18 @@ void MainFrame::buildUi() {
 
     buttonSizer2->Add(searchButton, 0, wxALL, 5);
     buttonSizer2->Add(clearButton, 0, wxALL, 5);
-    buttonSizer2->Add(new wxStaticLine(studentsPage, wxID_ANY, wxDefaultPosition, wxSize(1, 28), wxLI_VERTICAL), 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, 8);
     buttonSizer2->Add(sortNameButton, 0, wxALL, 5);
     buttonSizer2->Add(sortCgpaButton, 0, wxALL, 5);
     buttonSizer2->Add(sortRegNoButton, 0, wxALL, 5);
-    actionsBox->Add(buttonSizer2, 0);
+    actionsCardSizer->Add(buttonSizer2, 0, wxLEFT | wxBOTTOM, 9);
 
-    studentsSizer->Add(actionsBox, 0, wxEXPAND | wxLEFT | wxRIGHT, 12);
+    actionsCard->SetSizer(actionsCardSizer);
+    studentsSizer->Add(actionsCard->GetParent(), 0, wxEXPAND | wxLEFT | wxRIGHT, 12);
 
-    wxStaticBoxSizer* recordsBox = new wxStaticBoxSizer(wxVERTICAL, studentsPage, "Records");
-    styleBox(recordsBox);
-    listCtrl = new wxListCtrl(studentsPage, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
+    wxPanel* recordsCard = makeCard(studentsPage);
+    wxBoxSizer* recordsCardSizer = new wxBoxSizer(wxVERTICAL);
+    recordsCardSizer->Add(cardTitle(recordsCard, "Records"), 0, wxALL, 14);
+    listCtrl = new wxListCtrl(recordsCard, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
     listCtrl->SetBackgroundColour(fieldBg);
     listCtrl->SetForegroundColour(fieldText);
     listCtrl->InsertColumn(0, "Reg No", wxLIST_FORMAT_LEFT, 100);
@@ -269,65 +547,80 @@ void MainFrame::buildUi() {
     listCtrl->InsertColumn(4, "CGPA", wxLIST_FORMAT_LEFT, 80);
     listCtrl->InsertColumn(5, "Attendance %", wxLIST_FORMAT_LEFT, 100);
     listCtrl->Bind(wxEVT_LIST_ITEM_SELECTED, &MainFrame::onListItemSelected, this);
-    recordsBox->Add(listCtrl, 1, wxEXPAND | wxALL, 8);
+    recordsCardSizer->Add(listCtrl, 1, wxEXPAND | wxLEFT | wxBOTTOM | wxRIGHT, 14);
+    recordsCard->SetSizer(recordsCardSizer);
 
-    studentsSizer->Add(recordsBox, 1, wxEXPAND | wxALL, 12);
+    studentsSizer->Add(recordsCard->GetParent(), 1, wxEXPAND | wxALL, 12);
 
     studentsPage->SetSizer(studentsSizer);
-    notebook->AddPage(studentsPage, "Students");
+    book->AddPage(studentsPage, "", false);
 
-    wxPanel* requestsPage = new wxPanel(notebook);
+    wxPanel* requestsPage = new wxPanel(book);
     requestsPage->SetBackgroundColour(pageBg);
     wxBoxSizer* requestsSizer = new wxBoxSizer(wxVERTICAL);
 
-    pendingBigLabel = new wxStaticText(requestsPage, wxID_ANY, "Pending Requests: 0");
+    wxPanel* requestsCard = makeCard(requestsPage);
+    wxBoxSizer* requestsCardSizer = new wxBoxSizer(wxVERTICAL);
+
+    pendingBigLabel = new wxStaticText(requestsCard, wxID_ANY, "Pending Requests: 0");
     pendingBigLabel->SetForegroundColour(fieldText);
     pendingBigLabel->SetFont(displayFont(22));
-    requestsSizer->Add(pendingBigLabel, 0, wxALL, 20);
+    requestsCardSizer->Add(pendingBigLabel, 0, wxALL, 18);
 
-    wxStaticText* info = new wxStaticText(requestsPage, wxID_ANY, "Faculty and Student requests wait here until Admin approves them.");
+    wxStaticText* info = new wxStaticText(requestsCard, wxID_ANY, "Faculty and Student requests wait here until Admin approves them.");
     info->SetForegroundColour(gold);
-    requestsSizer->Add(info, 0, wxLEFT | wxBOTTOM, 20);
+    requestsCardSizer->Add(info, 0, wxLEFT | wxBOTTOM, 18);
 
-    approveButton = makeButton(requestsPage, "Approve Next", approveColor);
+    approveButton = makeButton(requestsCard, "Approve Next", addColor);
     approveButton->Bind(wxEVT_BUTTON, &MainFrame::onApprove, this);
-    requestsSizer->Add(approveButton, 0, wxLEFT, 15);
+    requestsCardSizer->Add(approveButton, 0, wxLEFT | wxBOTTOM, 14);
+
+    requestsCard->SetSizer(requestsCardSizer);
+    requestsSizer->Add(requestsCard->GetParent(), 0, wxEXPAND | wxALL, 20);
 
     requestsPage->SetSizer(requestsSizer);
-    notebook->AddPage(requestsPage, "Requests");
+    book->AddPage(requestsPage, "", false);
 
-    wxPanel* academicsPage = new wxPanel(notebook);
+    wxPanel* academicsPage = new wxPanel(book);
     academicsPage->SetBackgroundColour(pageBg);
     wxBoxSizer* academicsSizer = new wxBoxSizer(wxVERTICAL);
 
-    wxStaticText* rulesInfo = new wxStaticText(academicsPage, wxID_ANY,
+    wxPanel* academicsCard = makeCard(academicsPage);
+    wxBoxSizer* academicsCardSizer = new wxBoxSizer(wxVERTICAL);
+
+    wxStaticText* rulesInfo = new wxStaticText(academicsCard, wxID_ANY,
         "GIKI rules: 80% attendance required for final exam eligibility. CGPA below 2.00 means academic probation.");
     rulesInfo->SetForegroundColour(gold);
-    academicsSizer->Add(rulesInfo, 0, wxALL, 20);
+    academicsCardSizer->Add(rulesInfo, 0, wxALL, 18);
 
     wxBoxSizer* lookupSizer = new wxBoxSizer(wxHORIZONTAL);
-    wxStaticText* regNoLabel = new wxStaticText(academicsPage, wxID_ANY, "Reg No");
+    wxStaticText* regNoLabel = new wxStaticText(academicsCard, wxID_ANY, "Reg No");
     regNoLabel->SetForegroundColour(gold);
-    academicsRegNoField = new wxTextCtrl(academicsPage, wxID_ANY, "", wxDefaultPosition, wxSize(140, -1));
+    academicsRegNoField = new wxTextCtrl(academicsCard, wxID_ANY, "", wxDefaultPosition, wxSize(140, -1));
     styleField(academicsRegNoField);
-    PillButton* checkButton = makeButton(academicsPage, "Check Status", addColor);
+    PillButton* checkButton = makeButton(academicsCard, "Check Status", addColor);
     checkButton->Bind(wxEVT_BUTTON, &MainFrame::onCheckAcademics, this);
 
-    lookupSizer->Add(regNoLabel, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 15);
+    lookupSizer->Add(regNoLabel, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 14);
     lookupSizer->Add(academicsRegNoField, 0, wxALL, 10);
     lookupSizer->Add(checkButton, 0, wxALL, 10);
-    academicsSizer->Add(lookupSizer, 0);
+    academicsCardSizer->Add(lookupSizer, 0);
 
-    academicsResultLabel = new wxStaticText(academicsPage, wxID_ANY, "");
+    academicsResultLabel = new wxStaticText(academicsCard, wxID_ANY, "");
     academicsResultLabel->SetForegroundColour(gold);
-    academicsSizer->Add(academicsResultLabel, 0, wxALL, 20);
+    academicsCardSizer->Add(academicsResultLabel, 0, wxALL, 18);
+
+    academicsCard->SetSizer(academicsCardSizer);
+    academicsSizer->Add(academicsCard->GetParent(), 0, wxEXPAND | wxALL, 20);
 
     academicsPage->SetSizer(academicsSizer);
-    notebook->AddPage(academicsPage, "Academics");
+    book->AddPage(academicsPage, "", false);
 
-    mainSizer->Add(notebook, 1, wxEXPAND | wxALL, 10);
+    contentSizer->Add(book, 1, wxEXPAND);
+    content->SetSizer(contentSizer);
+    rootSizer->Add(content, 1, wxEXPAND);
 
-    panel->SetSizer(mainSizer);
+    panel->SetSizer(rootSizer);
 }
 
 void MainFrame::refreshList() {
@@ -348,7 +641,7 @@ void MainFrame::refreshList() {
         }
     }
 
-    totalLabel->SetLabel(wxString::Format("Total Students: %d", count));
+    totalLabel->SetLabel(wxString::Format("%d", count));
     delete[] all;
 }
 
@@ -356,6 +649,7 @@ void MainFrame::refreshPendingLabel() {
     int pending = pendingQueue.totalPending();
     pendingLabel->SetLabel(wxString::Format("Pending: %d", pending));
     pendingBigLabel->SetLabel(wxString::Format("Pending Requests: %d", pending));
+    pendingCountLabel->SetLabel(wxString::Format("%d", pending));
 }
 
 void MainFrame::updateButtonStates() {
@@ -639,6 +933,20 @@ void MainFrame::onListItemSelected(wxListEvent& evt) {
     Student* found = repo.findStudent(regNo.ToStdString());
     if (found != NULL) {
         fillForm(*found);
+    }
+}
+
+void MainFrame::onNavClicked(wxCommandEvent& evt) {
+    wxObject* source = evt.GetEventObject();
+    static const wxString titles[4] = {"Dashboard", "Students", "Requests", "Academics"};
+
+    for (int i = 0; i < 4; i++) {
+        bool selected = (source == navItems[i]);
+        navItems[i]->setActive(selected);
+        if (selected) {
+            book->ChangeSelection(i);
+            pageTitleLabel->SetLabel(titles[i]);
+        }
     }
 }
 

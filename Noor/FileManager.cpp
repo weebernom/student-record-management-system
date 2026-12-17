@@ -2,12 +2,12 @@
 #include <fstream>
 using namespace std;
 
-static string csvField(string& line, size_t& pos) {
-    size_t comma = line.find(',', pos);
+static string csvField(string& line, int& pos) {
+    int comma = (int)line.find(',', pos);
     string field;
-    if (comma == string::npos) {
+    if (comma < 0) {
         field = line.substr(pos);
-        pos = line.size();
+        pos = (int)line.size();
     } else {
         field = line.substr(pos, comma - pos);
         pos = comma + 1;
@@ -79,7 +79,7 @@ int FileManager::importClassList(StudentRepository& repo, string fileName) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
 
-        size_t pos = 0;
+        int pos = 0;
         Student s;
         s.regNo = csvField(line, pos);
         s.name = csvField(line, pos);
@@ -117,7 +117,7 @@ int FileManager::importAttendance(StudentRepository& repo, string fileName) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
 
-        size_t pos = 0;
+        int pos = 0;
         string regNo = csvField(line, pos);
         string attendanceText = csvField(line, pos);
 

@@ -1,12 +1,15 @@
 #pragma once
 #include <wx/wx.h>
 #include <wx/listctrl.h>
+#include <wx/simplebook.h>
 #include "../Qasim/StudentRepository.h"
 #include "../Noor/FileManager.h"
 #include "../Noor/RequestQueue.h"
 #include "../Noor/Role.h"
 
 class PillButton;
+class NavItem;
+class RoleDropdown;
 
 class MainFrame : public wxFrame {
 public:
@@ -25,12 +28,17 @@ private:
     wxTextCtrl* semesterField;
     wxTextCtrl* cgpaField;
     wxTextCtrl* attendanceField;
-    wxChoice* roleChoice;
+    RoleDropdown* roleChoice;
     wxStaticText* pendingLabel;
     wxStaticText* totalLabel;
     wxStaticText* pendingBigLabel;
     wxTextCtrl* academicsRegNoField;
     wxStaticText* academicsResultLabel;
+    wxStaticText* pageTitleLabel;
+    wxStaticText* pendingCountLabel;
+
+    wxSimplebook* book;
+    NavItem* navItems[4];
 
     PillButton* updateButton;
     PillButton* deleteButton;
@@ -65,5 +73,6 @@ private:
     void onRoleChanged(wxCommandEvent& evt);
     void onCheckAcademics(wxCommandEvent& evt);
     void onListItemSelected(wxListEvent& evt);
+    void onNavClicked(wxCommandEvent& evt);
     void onClose(wxCloseEvent& evt);
 };
